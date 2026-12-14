@@ -16,7 +16,7 @@ Writes the entry image to `/output/entry.png` (valid PNG, 1024x1024 pixels, unde
 
 ## How it works
 
-The picture was generated at build time and ships with the repository as `assets/final.png`. `main.py` checks the PNG signature, copies the asset to the output path in 64 KiB chunks, and refuses to emit anything over the 1 MiB gate. Pure Python standard library, no network, no secrets.
+The picture was generated at build time and ships with the repository as `assets/final.png`. `main.py` checks the PNG signature, reads the width and height straight from the IHDR chunk to confirm the picture really is 1024x1024, copies the asset to the output path in 64 KiB chunks, and refuses to emit anything over the 1 MiB gate. Pure Python standard library, no network, no secrets.
 
 ---
 

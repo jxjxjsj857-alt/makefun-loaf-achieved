@@ -13,11 +13,47 @@ pride, hoists overhead a hilariously lopsided, sagging sourdough loaf that
 leans like it might slide off the board.
 """
 import os
+import struct
 from pathlib import Path
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHUNK = 64 * 1024
 SRC = Path(__file__).resolve().parent / "assets" / "final.png"
+EXPECTED_WIDTH = 1024
+EXPECTED_HEIGHT = 1024
+MAX_BYTES = 1024 * 1024
+
+
+def png_dimensions(path: Path) -> tuple[int, int]:
+    """Read width and height from the PNG IHDR chunk.
+
+    A PNG starts with an 8-byte signature, then the IHDR chunk: a 4-byte
+    length, the literal b"IHDR", then width and height as big-endian
+    unsigned 32-bit integers. Reading those 24 bytes is enough to check
+    the picture's size without decoding a single pixel, which keeps this
+    entry honest about the gate it claims to satisfy: 1024 by 1024.
+    """
+    with path.open("rb") as handle:
+        header = handle.read(24)
+    if len(header) < 24 or header[:8] != PNG_SIGNATURE:
+        raise ValueError(f"{path} does not start with a PNG signature")
+    if header[12:16] != b"IHDR":
+        raise ValueError(f"{path} has no IHDR chunk after its signature")
+    width, height = struct.unpack(">II", header[16:24])
+    return width, height
+
+
+def check_gate(path: Path) -> None:
+    """Refuse to ship a picture that would fail the sealed gate."""
+    width, height = png_dimensions(path)
+    if (width, height) != (EXPECTED_WIDTH, EXPECTED_HEIGHT):
+        raise ValueError(
+            f"{path} is {width}x{height}, "
+            f"not {EXPECTED_WIDTH}x{EXPECTED_HEIGHT}"
+        )
+    size = path.stat().st_size
+    if size > MAX_BYTES:
+        raise ValueError(f"{path} is {size} bytes, over the 1 MiB gate")
 
 
 def copy_checked(src: Path, dst: Path) -> int:
@@ -44,12 +80,14 @@ def main() -> None:
         or os.environ.get("OUTPUT_DIR")
         or "/output"
     )
+    check_gate(SRC)
     out_dir.mkdir(parents=True, exist_ok=True)
     dst = out_dir / "entry.png"
     size = copy_checked(SRC, dst)
-    if size > 1024 * 1024:
+    if size > MAX_BYTES:
         raise ValueError(f"entry.png is {size} bytes, over the 1 MiB gate")
-    print(f"wrote {dst} ({size} bytes)")
+    width, height = png_dimensions(dst)
+    print(f"wrote {dst} ({size} bytes, {width}x{height} PNG)")
 
 
 if __name__ == "__main__":
